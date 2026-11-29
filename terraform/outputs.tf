@@ -30,6 +30,32 @@ output "app_database_password" {
   sensitive   = true
 }
 
+output "app_spaces_region" {
+  description = "Region of the app Spaces bucket."
+  value       = digitalocean_spaces_bucket.bulletins.region
+}
+
+output "app_spaces_bucket" {
+  description = "Name of the app Spaces bucket. The bucket is private, so the app hands out presigned URLs."
+  value       = digitalocean_spaces_bucket.bulletins.name
+}
+
+output "app_spaces_endpoint" {
+  description = "Regional Spaces endpoint as a bare FQDN, with no bucket name and no scheme. S3 clients need it with https:// in front."
+  value       = digitalocean_spaces_bucket.bulletins.endpoint
+}
+
+output "app_spaces_access_id" {
+  description = "Access key ID of the app Spaces key, which has readwrite on the app bucket only. It is not a secret: every presigned URL carries it."
+  value       = digitalocean_spaces_key.bulletins.access_key
+}
+
+output "app_spaces_secret_key" {
+  description = "Secret of the app Spaces key. It sits in the state in plain text, like the database password."
+  value       = digitalocean_spaces_key.bulletins.secret_key
+  sensitive   = true
+}
+
 locals {
   db_host = digitalocean_database_cluster.bulletins.private_host
   db_port = digitalocean_database_cluster.bulletins.port
