@@ -22,3 +22,10 @@ variable "spaces_access_id" {
   type        = string
   description = "Access key ID of the full access Spaces key the provider uses to manage buckets."
 }
+
+variable "doppler_token" {
+  type        = string
+  description = "Doppler personal token the provider uses to manage the project, its environments and secrets."
+  sensitive   = true
+  ephemeral   = true
+}

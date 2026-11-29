@@ -56,6 +56,11 @@ output "app_spaces_secret_key" {
   sensitive   = true
 }
 
+output "doppler_config_id" {
+  description = "Doppler config that holds the app secrets, as <project>.<config>. It stands in for the Lockbox secret ID."
+  value       = doppler_environment.bulletins.id
+}
+
 locals {
   db_host = digitalocean_database_cluster.bulletins.private_host
   db_port = digitalocean_database_cluster.bulletins.port

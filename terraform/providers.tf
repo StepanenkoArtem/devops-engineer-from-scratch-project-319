@@ -4,3 +4,7 @@ provider "digitalocean" {
   spaces_secret_key = var.spaces_secret_key
 }
 
+provider "doppler" {
+  doppler_token = var.doppler_token
+}
+
