@@ -30,6 +30,17 @@ output "app_database_password" {
   sensitive   = true
 }
 
+output "admin_database_user" {
+  description = "Admin user of the database cluster. Only the grant Job connects as it; the app never gets it."
+  value       = digitalocean_database_cluster.bulletins.user
+}
+
+output "admin_database_password" {
+  description = "Password of the database admin user. It sits in the state in plain text, like the app password."
+  value       = digitalocean_database_cluster.bulletins.password
+  sensitive   = true
+}
+
 output "app_spaces_region" {
   description = "Region of the app Spaces bucket."
   value       = digitalocean_spaces_bucket.bulletins.region
