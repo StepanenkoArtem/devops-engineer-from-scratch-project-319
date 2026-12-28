@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bulletins-config
+  namespace: bulletins
+data:
+  # TODO: rework data to obtain them from terraform outputs
+  SPRING_PROFILES_ACTIVE: "prod"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://private-bulletins-db-do-user-13876020-0.h.db.ondigitalocean.com:25060/bulletins?sslmode=require"
+  SPRING_DATASOURCE_USERNAME: "bulletins"
+  STORAGE_S3_BUCKET: "bulletins-app-prod"
+  STORAGE_S3_REGION: "lon1"
+  STORAGE_S3_ENDPOINT: "https://lon1.digitaloceanspaces.com"

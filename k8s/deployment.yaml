@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bulletins-app
+  namespace: bulletins
+  labels:
+    app: bulletins-app
+spec:
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 1
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bulletins-app
+  template:
+    metadata:
+      labels:
+        app: bulletins-app
+    spec:
+      containers:
+        - name: bulletins
+          image: artemstepanenko/bulletins:sha-f6c4372
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9090
+          envFrom:
+            - configMapRef:
+                name: bulletins-config
+            - secretRef:
+                name: bulletins-secret

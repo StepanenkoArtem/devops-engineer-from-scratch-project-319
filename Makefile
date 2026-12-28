@@ -10,10 +10,19 @@ TF_DIR ?= terraform
 TF_PLAN ?= tfplan
 TF := terraform -chdir=$(TF_DIR)
 
+K8S_DIR ?= k8s
+KUBE_CONTEXT ?= do-lon1-bulletins-cluster
+KUBECTL := kubectl --context $(KUBE_CONTEXT)
+APP_SECRET_OUTPUTS := app_database_password app_spaces_access_id app_spaces_secret_key
+ADMIN_SECRET_OUTPUTS := admin_database_user admin_database_password
+render = set -euo pipefail; \
+	$(foreach o,$(2),$(o)="$$($(TF) output -raw $(o))"; export $(o);) \
+	envsubst < $(K8S_DIR)/$(1)
+
 .PHONY: help
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage: make \033[36m<target>\033[0m\n"} \
-		/^[a-zA-Z_-]+:.*?##/ { printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2 } \
+		/^[a-zA-Z0-9_-]+:.*?##/ { printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2 } \
 		/^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) }' $(MAKEFILE_LIST)
 
 ##@ Infrastructure
@@ -36,6 +45,23 @@ apply-terraform: ## Apply the plan saved by plan-terraform
 .PHONY: destroy-terraform
 destroy-terraform: ## Destroy the infrastructure after a typed confirmation; a non-empty bucket stops it
 	$(TF) destroy
+
+##@ Kubernetes
+
+.PHONY: apply-k8s
+apply-k8s: ## Apply the manifests in dependency order; the Secret takes its values from terraform output
+	$(KUBECTL) apply -f $(K8S_DIR)/namespace.yaml
+	$(KUBECTL) apply -f $(K8S_DIR)/configmap.yaml
+	$(call render,secret.yaml,$(APP_SECRET_OUTPUTS)) | $(KUBECTL) apply -f -
+	$(call render,db-admin-secret.yaml,$(ADMIN_SECRET_OUTPUTS)) | $(KUBECTL) apply -f -
+	$(KUBECTL) apply -f $(K8S_DIR)/deployment.yaml
+
+.PHONY: diff-k8s
+diff-k8s: ## Show what apply-k8s would change, with Secret values masked
+	$(KUBECTL) diff -f $(K8S_DIR)/namespace.yaml -f $(K8S_DIR)/configmap.yaml || [ $$? -eq 1 ]
+	$(call render,secret.yaml,$(APP_SECRET_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
+	$(call render,db-admin-secret.yaml,$(ADMIN_SECRET_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
+	$(KUBECTL) diff -f $(K8S_DIR)/deployment.yaml || [ $$? -eq 1 ]
 
 ##@ Inspection
 
