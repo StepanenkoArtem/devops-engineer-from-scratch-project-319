@@ -20,6 +20,9 @@ ADMIN_SECRET_OUTPUTS := admin_database_user admin_database_password
 JOB_OUTPUTS := database_host database_port app_database_name
 K8S_NAMESPACE := bulletins
 GRANT_JOB := grant-job
+APP_DEPLOYMENT := bulletins-app
+APP_SERVICE := bulletins-service
+CURL_IMAGE ?= curlimages/curl:8.10.1
 render = set -euo pipefail; \
 	$(foreach o,$(2),$(o)="$$($(TF) output -raw $(o))"; export $(o);) \
 	envsubst < $(K8S_DIR)/$(1)
@@ -54,7 +57,7 @@ destroy-terraform: ## Destroy the infrastructure after a typed confirmation; a n
 ##@ Kubernetes
 
 .PHONY: apply-k8s
-apply-k8s: ## Apply the manifests in dependency order; the Secret takes its values from terraform output
+apply-k8s: ## Apply the manifests in dependency order, fill templates from terraform output, wait for the rollout
 	$(KUBECTL) apply -f $(K8S_DIR)/namespace.yaml
 	$(call render,configmap.yaml,$(CONFIG_OUTPUTS)) | $(KUBECTL) apply -f -
 	$(call render,secret.yaml,$(APP_SECRET_OUTPUTS)) | $(KUBECTL) apply -f -
@@ -63,6 +66,8 @@ apply-k8s: ## Apply the manifests in dependency order; the Secret takes its valu
 	$(call render,grant-job.yaml,$(JOB_OUTPUTS)) | $(KUBECTL) apply -f -
 	$(KUBECTL) -n $(K8S_NAMESPACE) wait --for=condition=complete --timeout=180s job/$(GRANT_JOB)
 	$(KUBECTL) apply -f $(K8S_DIR)/deployment.yaml
+	$(KUBECTL) apply -f $(K8S_DIR)/service.yaml
+	$(KUBECTL) -n $(K8S_NAMESPACE) rollout status deployment/$(APP_DEPLOYMENT) --timeout=300s
 
 .PHONY: diff-k8s
 diff-k8s: ## Show what apply-k8s would change, with Secret values masked
@@ -71,7 +76,20 @@ diff-k8s: ## Show what apply-k8s would change, with Secret values masked
 	$(call render,secret.yaml,$(APP_SECRET_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
 	$(call render,db-admin-secret.yaml,$(ADMIN_SECRET_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
 	$(call render,grant-job.yaml,$(JOB_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
-	$(KUBECTL) diff -f $(K8S_DIR)/deployment.yaml || [ $$? -eq 1 ]
+	$(KUBECTL) diff -f $(K8S_DIR)/deployment.yaml -f $(K8S_DIR)/service.yaml || [ $$? -eq 1 ]
+
+.PHONY: status-k8s
+status-k8s: ## Show the app's Deployment, pods, grant Job and Service endpoints
+	$(KUBECTL) -n $(K8S_NAMESPACE) get deployments,pods,jobs,services,endpointslices
+
+.PHONY: smoke-k8s
+smoke-k8s: ## Call the app through its Service from a throwaway pod inside the cluster
+	$(KUBECTL) -n $(K8S_NAMESPACE) run smoke --rm -i --restart=Never --image=$(CURL_IMAGE) -- \
+		curl -fsS -o /dev/null -w '%{http_code}\n' http://$(APP_SERVICE)/api/bulletins
+
+.PHONY: port-forward-k8s
+port-forward-k8s: ## Forward localhost:8080 to the app's Service; stop with Ctrl+C
+	$(KUBECTL) -n $(K8S_NAMESPACE) port-forward service/$(APP_SERVICE) 8080:80
 
 ##@ Inspection
 
