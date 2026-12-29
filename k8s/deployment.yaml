@@ -33,6 +33,16 @@ spec:
                 name: bulletins-config
             - secretRef:
                 name: bulletins-secret
+          env:
+            - name: JAVA_OPTS
+              value: "-XX:MaxRAMPercentage=65"
+          resources:
+            requests:
+              memory: "1024Mi"
+              cpu: "300m"
+            limits:
+              memory: "1024Mi"
+              cpu: "800m"
           startupProbe:
             httpGet:
               path: "/actuator/health/readiness"
