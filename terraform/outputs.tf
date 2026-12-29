@@ -14,9 +14,19 @@ output "node_pool_id" {
   value       = digitalocean_kubernetes_cluster.bulletins.node_pool[0].id
 }
 
-output "app_database_jdbc_url" {
-  description = "JDBC URL of the app database over the VPC private network, with TLS required. Only the DOKS cluster can reach it."
-  value       = "jdbc:postgresql://${local.db_host}:${local.db_port}/${local.db_name}?sslmode=require"
+output "database_host" {
+  description = "Private host of the database cluster in the VPC. Only the DOKS cluster can reach it."
+  value       = local.db_host
+}
+
+output "database_port" {
+  description = "Port of the database cluster. Connections must use TLS."
+  value       = local.db_port
+}
+
+output "app_database_name" {
+  description = "Name of the app database inside the cluster."
+  value       = local.db_name
 }
 
 output "app_database_user" {
@@ -27,6 +37,17 @@ output "app_database_user" {
 output "app_database_password" {
   description = "Password of the app database user. It sits in the state in plain text, like the kubeconfig."
   value       = digitalocean_database_user.bulletins.password
+  sensitive   = true
+}
+
+output "admin_database_user" {
+  description = "Admin user of the database cluster. Only the grant Job connects as it; the app never gets it."
+  value       = digitalocean_database_cluster.bulletins.user
+}
+
+output "admin_database_password" {
+  description = "Password of the database admin user. It sits in the state in plain text, like the app password."
+  value       = digitalocean_database_cluster.bulletins.password
   sensitive   = true
 }
 

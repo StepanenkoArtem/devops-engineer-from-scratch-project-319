@@ -3,7 +3,8 @@
 [![hexlet-check](https://github.com/StepanenkoArtem/devops-engineer-from-scratch-project-319/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/StepanenkoArtem/devops-engineer-from-scratch-project-319/actions)
 
 Infrastructure for the "Bulletin board" application in managed Kubernetes. Terraform describes the cluster and the
-services around it. Later steps add the Helm chart, metrics, logs and secret delivery.
+services around it, and plain manifests in `k8s/` deploy the application. Later steps replace the manifests with a Helm
+chart and add metrics, logs and secret delivery.
 
 The application lives in a separate repository,
 [project-devops-deploy](https://github.com/StepanenkoArtem/project-devops-deploy).
@@ -44,8 +45,8 @@ Tools, at the versions pinned in `mise.toml`:
 | kubectl   | 1.37    | Working with the cluster   |
 | helm      | 3.16.4  | Later steps                |
 
-You also need GNU Make and [pre-commit](https://pre-commit.com/). With [mise](https://mise.jdx.dev/), `mise install`
-sets up the pinned tools.
+You also need GNU Make, [pre-commit](https://pre-commit.com/) and `envsubst`, which comes with GNU gettext
+(`brew install gettext` on macOS). With [mise](https://mise.jdx.dev/), `mise install` sets up the pinned tools.
 
 Accounts:
 
@@ -96,16 +97,21 @@ cloning.
 
 Run `make` to list the targets.
 
-| Command                  | What it does                                                    |
-| ------------------------ | --------------------------------------------------------------- |
-| `make terraform`         | Runs init, plan and apply in one go, with no review of the plan |
-| `make init-terraform`    | Installs the providers and connects to the remote state         |
-| `make plan-terraform`    | Saves a plan of the pending changes to `terraform/tfplan`       |
-| `make apply-terraform`   | Applies the saved plan                                          |
-| `make destroy-terraform` | Destroys the infrastructure after a typed confirmation          |
-| `make list-terraform`    | Lists the resources in the state                                |
-| `make output-terraform`  | Shows the outputs, with sensitive values masked                 |
-| `make lint-terraform`    | Checks formatting, validates the configuration and runs tflint  |
+| Command                  | What it does                                                      |
+| ------------------------ | ----------------------------------------------------------------- |
+| `make terraform`         | Runs init, plan and apply in one go, with no review of the plan   |
+| `make init-terraform`    | Installs the providers and connects to the remote state           |
+| `make plan-terraform`    | Saves a plan of the pending changes to `terraform/tfplan`         |
+| `make apply-terraform`   | Applies the saved plan                                            |
+| `make destroy-terraform` | Destroys the infrastructure after a typed confirmation            |
+| `make list-terraform`    | Lists the resources in the state                                  |
+| `make output-terraform`  | Shows the outputs, with sensitive values masked                   |
+| `make lint-terraform`    | Checks formatting, validates the configuration and runs tflint    |
+| `make apply-k8s`         | Deploys the application and waits for the rollout                 |
+| `make diff-k8s`          | Shows what `apply-k8s` would change, with Secret values masked    |
+| `make status-k8s`        | Shows the Deployment, pods, grant Job and Service endpoints       |
+| `make smoke-k8s`         | Calls the application through its Service from inside the cluster |
+| `make port-forward-k8s`  | Forwards `localhost:8080` to the application's Service            |
 
 To review a change before it lands, run the steps separately:
 
@@ -116,16 +122,18 @@ make apply-terraform
 
 ## Outputs
 
-| Output                                                   | Meaning                                                       |
-| -------------------------------------------------------- | ------------------------------------------------------------- |
-| `cluster_id`, `node_pool_id`                             | IDs of the cluster and its node pool                          |
-| `kubeconfig` (sensitive)                                 | Admin kubeconfig for automation; its token lives seven days   |
-| `app_database_jdbc_url`, `app_database_user`             | Connection to the database over the private network, with TLS |
-| `app_database_password` (sensitive)                      | Password of the application's database user                   |
-| `app_spaces_bucket`, `app_spaces_region`                 | The application bucket                                        |
-| `app_spaces_endpoint`                                    | Regional endpoint as a bare host name; clients add `https://` |
-| `app_spaces_access_id`, `app_spaces_secret_key` (secret) | The application's Spaces key                                  |
-| `doppler_config_id`                                      | `<project>.<config>` that holds the app secrets               |
+| Output                                                       | Meaning                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------- |
+| `cluster_id`, `node_pool_id`                                 | IDs of the cluster and its node pool                          |
+| `kubeconfig` (sensitive)                                     | Admin kubeconfig for automation; its token lives seven days   |
+| `database_host`, `database_port`                             | Private address of the database cluster; clients require TLS  |
+| `app_database_name`, `app_database_user`                     | The application's database and the user it connects as        |
+| `app_database_password` (sensitive)                          | Password of the application's database user                   |
+| `admin_database_user`, `admin_database_password` (sensitive) | Admin user; only the schema grant Job connects as it          |
+| `app_spaces_bucket`, `app_spaces_region`                     | The application bucket                                        |
+| `app_spaces_endpoint`                                        | Regional endpoint as a bare host name; clients add `https://` |
+| `app_spaces_access_id`, `app_spaces_secret_key` (secret)     | The application's Spaces key                                  |
+| `doppler_config_id`                                          | `<project>.<config>` that holds the app secrets               |
 
 Read one sensitive value with `terraform -chdir=terraform output -raw <name>`. That prints it in plain text.
 
@@ -138,6 +146,60 @@ doctl kubernetes cluster kubeconfig save "$(terraform -chdir=terraform output -r
 kubectl get nodes
 ```
 
+## Deploying the application
+
+The manifests live in `k8s/`. Everything goes into the `bulletins` namespace.
+
+| File                   | Object                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| `namespace.yaml`       | The `bulletins` namespace                                                     |
+| `configmap.yaml`       | Settings: Spring profile, database address and user, bucket, region, endpoint |
+| `secret.yaml`          | The database password and the Spaces key of the application                   |
+| `db-admin-secret.yaml` | The database admin credentials, read only by the grant Job                    |
+| `grant-job.yaml`       | A Job that runs `GRANT CREATE ON SCHEMA public TO bulletins` as the admin     |
+| `deployment.yaml`      | The application: image, probes, resources, rolling update                     |
+| `service.yaml`         | A `ClusterIP` Service on port 80 in front of the application's port 8080      |
+
+The ConfigMap, both Secrets and the Job are templates. Their `${...}` placeholders are named after Terraform outputs,
+and `make` fills them with `envsubst` at deploy time. No value reaches git, so `kubectl apply -f k8s/` does not work on
+its own: deploy with make.
+
+```bash
+make diff-k8s
+make apply-k8s
+make smoke-k8s
+```
+
+`make apply-k8s` applies the objects in an order that works on an empty cluster:
+
+1. The namespace, since every other object lives in it.
+2. The ConfigMap and both Secrets, since the pods read them at start.
+3. The grant Job, and a wait until it completes. The application creates its tables at startup, so it needs the rights
+   first. `kubectl apply` does not wait for a Job, and Kubernetes has no dependency field between objects, so the wait
+   lives in the Makefile.
+4. The Deployment and the Service, then a wait for the rollout.
+
+`make smoke-k8s` starts a throwaway `curl` pod in the namespace and calls `http://bulletins-service/api/bulletins`. A
+`200` means the Service finds the pod and the application reaches the database. To open the application in a browser,
+run `make port-forward-k8s` and go to <http://localhost:8080>.
+
+All `kubectl` calls in the Makefile pin the context to `do-lon1-bulletins-cluster`, whatever context is active. To
+deploy elsewhere, pass `KUBE_CONTEXT=<name>`.
+
+### Sizing
+
+The numbers come from measurements on the running pod.
+
+| Setting                | Value                  | Reason                                                                            |
+| ---------------------- | ---------------------- | --------------------------------------------------------------------------------- |
+| Rolling update         | surge 1, unavailable 0 | With one replica, the old pod serves until the new one passes its readiness probe |
+| Memory request = limit | 1024Mi                 | Two pods fit on the node during a rollout, and the pod never exceeds its request  |
+| `-XX:MaxRAMPercentage` | 65                     | A 644 MiB heap leaves about 100 MiB for metaspace, thread stacks and buffers      |
+| CPU request / limit    | 300m / 800m            | The JVM start is CPU-bound: about 60 s at 800m, 110 s at 400m                     |
+| Startup probe          | 5 s × 30               | 150 s for a start that takes about 60 s                                           |
+
+Liveness checks only the process, not the database, so a database outage does not restart the pods.
+
 ## Things to know
 
 - **The state holds secrets in plain text**: the kubeconfig, the database password and the application's Spaces secret.
@@ -145,5 +207,11 @@ kubectl get nodes
 - **`make destroy-terraform` stops on a non-empty bucket.** That is deliberate. Deletes through the API are immediate,
   so empty or delete the bucket by hand in the control panel, where deletion can still be cancelled for two weeks.
 - **Destroying the database also destroys its backups.**
-- **The application's database user cannot create tables yet.** DigitalOcean gives a new user no rights on the `public`
-  schema, and its API cannot grant them. The application deploy will grant them with a job inside the cluster.
+- **The application's database user gets its rights from a Job.** DigitalOcean gives a new user no rights on the
+  `public` schema, and its API cannot grant them. `make apply-k8s` deletes the grant Job and runs it again on every
+  deploy. A Job's pod template cannot change, and a finished Job never reruns, so a recreated database would otherwise
+  stay without rights. The `GRANT` is idempotent.
+- **Deploying needs access to the Terraform state**, because the templates take their values from its outputs. A later
+  step moves secret delivery into the cluster.
+- **`kubectl apply` reports the Secrets as `configured` on every run**, even when nothing changed. `stringData` is
+  write-only and never appears in the stored object. `make diff-k8s` shows the real difference.

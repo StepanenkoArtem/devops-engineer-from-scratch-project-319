@@ -1,0 +1,26 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: grant-job
+  namespace: bulletins
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: pg
+          image: postgres:18
+          command: ["psql", "-c", "GRANT CREATE ON SCHEMA public TO bulletins"]
+          envFrom:
+            - secretRef:
+                name: bulletins-db-admin
+          env:
+            - name: PGHOST
+              value: "${database_host}"
+            - name: PGPORT
+              value: "${database_port}"
+            - name: PGDATABASE
+              value: "${app_database_name}"
+            - name: PGSSLMODE
+              value: "require"
+  backoffLimit: 4
