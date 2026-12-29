@@ -116,16 +116,18 @@ make apply-terraform
 
 ## Outputs
 
-| Output                                                   | Meaning                                                       |
-| -------------------------------------------------------- | ------------------------------------------------------------- |
-| `cluster_id`, `node_pool_id`                             | IDs of the cluster and its node pool                          |
-| `kubeconfig` (sensitive)                                 | Admin kubeconfig for automation; its token lives seven days   |
-| `app_database_jdbc_url`, `app_database_user`             | Connection to the database over the private network, with TLS |
-| `app_database_password` (sensitive)                      | Password of the application's database user                   |
-| `app_spaces_bucket`, `app_spaces_region`                 | The application bucket                                        |
-| `app_spaces_endpoint`                                    | Regional endpoint as a bare host name; clients add `https://` |
-| `app_spaces_access_id`, `app_spaces_secret_key` (secret) | The application's Spaces key                                  |
-| `doppler_config_id`                                      | `<project>.<config>` that holds the app secrets               |
+| Output                                                       | Meaning                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------- |
+| `cluster_id`, `node_pool_id`                                 | IDs of the cluster and its node pool                          |
+| `kubeconfig` (sensitive)                                     | Admin kubeconfig for automation; its token lives seven days   |
+| `database_host`, `database_port`                             | Private address of the database cluster; clients require TLS  |
+| `app_database_name`, `app_database_user`                     | The application's database and the user it connects as        |
+| `app_database_password` (sensitive)                          | Password of the application's database user                   |
+| `admin_database_user`, `admin_database_password` (sensitive) | Admin user; only the schema grant Job connects as it          |
+| `app_spaces_bucket`, `app_spaces_region`                     | The application bucket                                        |
+| `app_spaces_endpoint`                                        | Regional endpoint as a bare host name; clients add `https://` |
+| `app_spaces_access_id`, `app_spaces_secret_key` (secret)     | The application's Spaces key                                  |
+| `doppler_config_id`                                          | `<project>.<config>` that holds the app secrets               |
 
 Read one sensitive value with `terraform -chdir=terraform output -raw <name>`. That prints it in plain text.
 

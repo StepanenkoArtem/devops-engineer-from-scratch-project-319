@@ -13,8 +13,13 @@ TF := terraform -chdir=$(TF_DIR)
 K8S_DIR ?= k8s
 KUBE_CONTEXT ?= do-lon1-bulletins-cluster
 KUBECTL := kubectl --context $(KUBE_CONTEXT)
-APP_SECRET_OUTPUTS := app_database_password app_spaces_access_id app_spaces_secret_key
+CONFIG_OUTPUTS := database_host database_port app_database_name app_database_user \
+	app_spaces_bucket app_spaces_region app_spaces_endpoint
+APP_SECRET_OUTPUTS :=app_database_password app_spaces_access_id app_spaces_secret_key
 ADMIN_SECRET_OUTPUTS := admin_database_user admin_database_password
+JOB_OUTPUTS := database_host database_port app_database_name
+K8S_NAMESPACE := bulletins
+GRANT_JOB := grant-job
 render = set -euo pipefail; \
 	$(foreach o,$(2),$(o)="$$($(TF) output -raw $(o))"; export $(o);) \
 	envsubst < $(K8S_DIR)/$(1)
@@ -51,16 +56,21 @@ destroy-terraform: ## Destroy the infrastructure after a typed confirmation; a n
 .PHONY: apply-k8s
 apply-k8s: ## Apply the manifests in dependency order; the Secret takes its values from terraform output
 	$(KUBECTL) apply -f $(K8S_DIR)/namespace.yaml
-	$(KUBECTL) apply -f $(K8S_DIR)/configmap.yaml
+	$(call render,configmap.yaml,$(CONFIG_OUTPUTS)) | $(KUBECTL) apply -f -
 	$(call render,secret.yaml,$(APP_SECRET_OUTPUTS)) | $(KUBECTL) apply -f -
 	$(call render,db-admin-secret.yaml,$(ADMIN_SECRET_OUTPUTS)) | $(KUBECTL) apply -f -
+	$(KUBECTL) -n $(K8S_NAMESPACE) delete job $(GRANT_JOB) --ignore-not-found
+	$(call render,grant-job.yaml,$(JOB_OUTPUTS)) | $(KUBECTL) apply -f -
+	$(KUBECTL) -n $(K8S_NAMESPACE) wait --for=condition=complete --timeout=180s job/$(GRANT_JOB)
 	$(KUBECTL) apply -f $(K8S_DIR)/deployment.yaml
 
 .PHONY: diff-k8s
 diff-k8s: ## Show what apply-k8s would change, with Secret values masked
-	$(KUBECTL) diff -f $(K8S_DIR)/namespace.yaml -f $(K8S_DIR)/configmap.yaml || [ $$? -eq 1 ]
+	$(KUBECTL) diff -f $(K8S_DIR)/namespace.yaml || [ $$? -eq 1 ]
+	$(call render,configmap.yaml,$(CONFIG_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
 	$(call render,secret.yaml,$(APP_SECRET_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
 	$(call render,db-admin-secret.yaml,$(ADMIN_SECRET_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
+	$(call render,grant-job.yaml,$(JOB_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
 	$(KUBECTL) diff -f $(K8S_DIR)/deployment.yaml || [ $$? -eq 1 ]
 
 ##@ Inspection
