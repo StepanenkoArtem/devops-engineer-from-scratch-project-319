@@ -40,16 +40,18 @@ provider for it. Doppler has both.
 
 Tools, at the versions pinned in `mise.toml`:
 
-| Tool      | Version | Used for                   |
-| --------- | ------- | -------------------------- |
-| Terraform | 1.16.7  | Infrastructure             |
-| tflint    | 0.53.0  | Linting the Terraform code |
-| doctl     | 2.1.0   | Access to the cluster      |
-| kubectl   | 1.37    | Working with the cluster   |
-| helm      | 3.16.4  | Later steps                |
+| Tool        | Version | Used for                   |
+| ----------- | ------- | -------------------------- |
+| Terraform   | 1.16.7  | Infrastructure             |
+| tflint      | 0.53.0  | Linting the Terraform code |
+| doctl       | 2.1.0   | Access to the cluster      |
+| kubectl     | 1.37    | Working with the cluster   |
+| helm        | 3.16.4  | Later steps                |
+| kubeconform | 0.8.0   | Checking the manifests     |
 
 You also need GNU Make, [pre-commit](https://pre-commit.com/) and `envsubst`, which comes with GNU gettext
-(`brew install gettext` on macOS). With [mise](https://mise.jdx.dev/), `mise install` sets up the pinned tools.
+(`brew install gettext` on macOS). With [mise](https://mise.jdx.dev/), `mise install` sets up the pinned tools. The
+pre-commit checks of Terraform and the manifests run their tools through mise.
 
 Accounts:
 
@@ -109,7 +111,9 @@ Run `make` to list the targets.
 | `make destroy-terraform`    | Destroys the infrastructure after a typed confirmation             |
 | `make list-terraform`       | Lists the resources in the state                                   |
 | `make output-terraform`     | Shows the outputs, with sensitive values masked                    |
+| `make lint`                 | Runs both checks below; neither needs a cluster                    |
 | `make lint-terraform`       | Checks formatting, validates the configuration and runs tflint     |
+| `make lint-k8s`             | Checks the manifests against the Kubernetes API schemas            |
 | `make apply-k8s`            | Deploys metrics-server and the application, waits for the rollout  |
 | `make apply-metrics-server` | Installs only metrics-server, at a pinned version                  |
 | `make diff-k8s`             | Shows what `apply-k8s` would change, with Secret values masked     |

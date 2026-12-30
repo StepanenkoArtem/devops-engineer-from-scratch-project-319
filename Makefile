@@ -11,6 +11,7 @@ TF_PLAN ?= tfplan
 TF := terraform -chdir=$(TF_DIR)
 
 K8S_DIR ?= k8s
+K8S_SCHEMA_VERSION ?= 1.37.2
 KUBE_CONTEXT ?= do-lon1-bulletins-cluster
 KUBECTL := kubectl --context $(KUBE_CONTEXT)
 CONFIG_OUTPUTS := database_host database_port app_database_name app_database_user \
@@ -111,6 +112,13 @@ output-terraform: ## Show the outputs with sensitive values masked
 	$(TF) output
 
 ##@ Quality
+
+.PHONY: lint
+lint: lint-terraform lint-k8s ## Run every check that needs no cluster
+
+.PHONY: lint-k8s
+lint-k8s: ## Check the manifests against the Kubernetes API schemas
+	kubeconform -strict -summary -kubernetes-version $(K8S_SCHEMA_VERSION) $(K8S_DIR)
 
 .PHONY: lint-terraform
 lint-terraform: ## Check formatting, validate the configuration and run tflint

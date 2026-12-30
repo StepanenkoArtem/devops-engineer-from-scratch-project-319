@@ -35,3 +35,17 @@ repos:
         language: pygrep
         entry: '^kind:\s*Config\s*$'
         types: [text]
+      - id: lint-terraform
+        name: lint Terraform
+        language: system
+        entry: mise exec -- make lint-terraform
+        files: ^terraform/
+        pass_filenames: false
+        stages: [pre-commit]
+      - id: lint-k8s
+        name: check manifests against the Kubernetes schemas
+        language: system
+        entry: mise exec -- make lint-k8s
+        files: ^k8s/
+        pass_filenames: false
+        stages: [pre-commit]
