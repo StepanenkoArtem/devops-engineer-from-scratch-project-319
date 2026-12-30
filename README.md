@@ -230,8 +230,10 @@ How the numbers depend on each other:
 
 - **Four pods is the ceiling.** Both the memory of the two nodes and the database connections end there. More pods need
   bigger nodes and a bigger database plan.
-- **Three pods is the floor because of the budget.** With two pods and `minAvailable: 2` no pod could be evicted, and
-  the weekly node upgrade would hang.
+- **Three pods is the floor because of the budget.** With two pods and `minAvailable: 2` no pod could be evicted. A node
+  upgrade would wait 15 minutes and then
+  [delete the pods anyway](https://docs.digitalocean.com/products/kubernetes/how-to/upgrade-cluster/#the-upgrade-process),
+  past the budget.
 - **`maxUnavailable` is 1 because a fifth pod does not fit.** With four pods running, the surge pod stays `Pending`.
   With 0 the rollout would wait for it forever.
 - **The Deployment has no `replicas` field.** The autoscaler owns the count. A number in the manifest would reset it on
