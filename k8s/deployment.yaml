@@ -63,4 +63,8 @@ spec:
               port: management
             timeoutSeconds: 2
             failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 6
 
