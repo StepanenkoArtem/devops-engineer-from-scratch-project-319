@@ -22,7 +22,7 @@ spec:
     spec:
       containers:
         - name: bulletins
-          image: artemstepanenko/bulletins:sha-f6c4372
+          image: artemstepanenko/bulletins:sha-df06c2f
           ports:
             - name: http
               containerPort: 8080
