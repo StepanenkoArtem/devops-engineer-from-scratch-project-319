@@ -1,0 +1,10 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: bulletins-pdb
+  namespace: bulletins
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: bulletins-app

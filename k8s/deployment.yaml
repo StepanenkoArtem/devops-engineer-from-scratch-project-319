@@ -10,8 +10,7 @@ spec:
     type: RollingUpdate
     rollingUpdate:
       maxSurge: 1
-      maxUnavailable: 0
-  replicas: 1
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: bulletins-app
@@ -22,7 +21,7 @@ spec:
     spec:
       containers:
         - name: bulletins
-          image: artemstepanenko/bulletins:sha-f6c4372
+          image: artemstepanenko/bulletins:sha-df06c2f
           ports:
             - name: http
               containerPort: 8080
@@ -39,10 +38,10 @@ spec:
           resources:
             requests:
               memory: "1024Mi"
-              cpu: "300m"
+              cpu: "600m"
             limits:
               memory: "1024Mi"
-              cpu: "800m"
+              cpu: "600m"
           startupProbe:
             httpGet:
               path: "/actuator/health/readiness"
@@ -63,4 +62,8 @@ spec:
               port: management
             timeoutSeconds: 2
             failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 6
 

@@ -6,6 +6,8 @@ Infrastructure for the "Bulletin board" application in managed Kubernetes. Terra
 services around it, and plain manifests in `k8s/` deploy the application. Later steps replace the manifests with a Helm
 chart and add metrics, logs and secret delivery.
 
+**Live application:** <http://129.212.203.72>
+
 The application lives in a separate repository,
 [project-devops-deploy](https://github.com/StepanenkoArtem/project-devops-deploy).
 
@@ -15,8 +17,9 @@ The project runs on DigitalOcean:
 
 | Need            | Service                                                               |
 | --------------- | --------------------------------------------------------------------- |
-| Kubernetes      | DigitalOcean Kubernetes, one node                                     |
+| Kubernetes      | DigitalOcean Kubernetes, two nodes                                    |
 | Network         | A dedicated VPC; a database firewall that admits only the cluster     |
+| Public access   | A DigitalOcean load balancer, created by the application's Service    |
 | Database        | DigitalOcean Managed PostgreSQL 18, reached over the VPC              |
 | Object storage  | A private Spaces bucket; the application hands out presigned URLs     |
 | Secrets         | A [Doppler](https://www.doppler.com/) config with the app secrets     |
@@ -28,7 +31,7 @@ provider for it. Doppler has both.
 ## What Terraform creates
 
 - A VPC in `lon1`.
-- A Kubernetes cluster with one `s-2vcpu-4gb` node.
+- A Kubernetes cluster with two `s-2vcpu-4gb` nodes.
 - A PostgreSQL cluster, the `bulletins` database and the `bulletins` user. Only the Kubernetes cluster may connect.
 - The private bucket `bulletins-app-prod` and a Spaces key with read and write access to that bucket alone.
 - A Doppler project with a `prod` config that holds the database password and the Spaces secret.
@@ -97,21 +100,22 @@ cloning.
 
 Run `make` to list the targets.
 
-| Command                  | What it does                                                      |
-| ------------------------ | ----------------------------------------------------------------- |
-| `make terraform`         | Runs init, plan and apply in one go, with no review of the plan   |
-| `make init-terraform`    | Installs the providers and connects to the remote state           |
-| `make plan-terraform`    | Saves a plan of the pending changes to `terraform/tfplan`         |
-| `make apply-terraform`   | Applies the saved plan                                            |
-| `make destroy-terraform` | Destroys the infrastructure after a typed confirmation            |
-| `make list-terraform`    | Lists the resources in the state                                  |
-| `make output-terraform`  | Shows the outputs, with sensitive values masked                   |
-| `make lint-terraform`    | Checks formatting, validates the configuration and runs tflint    |
-| `make apply-k8s`         | Deploys the application and waits for the rollout                 |
-| `make diff-k8s`          | Shows what `apply-k8s` would change, with Secret values masked    |
-| `make status-k8s`        | Shows the Deployment, pods, grant Job and Service endpoints       |
-| `make smoke-k8s`         | Calls the application through its Service from inside the cluster |
-| `make port-forward-k8s`  | Forwards `localhost:8080` to the application's Service            |
+| Command                     | What it does                                                       |
+| --------------------------- | ------------------------------------------------------------------ |
+| `make terraform`            | Runs init, plan and apply in one go, with no review of the plan    |
+| `make init-terraform`       | Installs the providers and connects to the remote state            |
+| `make plan-terraform`       | Saves a plan of the pending changes to `terraform/tfplan`          |
+| `make apply-terraform`      | Applies the saved plan                                             |
+| `make destroy-terraform`    | Destroys the infrastructure after a typed confirmation             |
+| `make list-terraform`       | Lists the resources in the state                                   |
+| `make output-terraform`     | Shows the outputs, with sensitive values masked                    |
+| `make lint-terraform`       | Checks formatting, validates the configuration and runs tflint     |
+| `make apply-k8s`            | Deploys metrics-server and the application, waits for the rollout  |
+| `make apply-metrics-server` | Installs only metrics-server, at a pinned version                  |
+| `make diff-k8s`             | Shows what `apply-k8s` would change, with Secret values masked     |
+| `make status-k8s`           | Shows the Deployment, autoscaler, disruption budget, pods, Service |
+| `make smoke-k8s`            | Calls the application through its Service from inside the cluster  |
+| `make port-forward-k8s`     | Forwards `localhost:8080` to the application's Service             |
 
 To review a change before it lands, run the steps separately:
 
@@ -157,8 +161,10 @@ The manifests live in `k8s/`. Everything goes into the `bulletins` namespace.
 | `secret.yaml`          | The database password and the Spaces key of the application                   |
 | `db-admin-secret.yaml` | The database admin credentials, read only by the grant Job                    |
 | `grant-job.yaml`       | A Job that runs `GRANT CREATE ON SCHEMA public TO bulletins` as the admin     |
-| `deployment.yaml`      | The application: image, probes, resources, rolling update                     |
-| `service.yaml`         | A `ClusterIP` Service on port 80 in front of the application's port 8080      |
+| `deployment.yaml`      | The application: image, probes, resources, rolling update, shutdown delay     |
+| `hpa.yaml`             | The autoscaler: three to four pods by CPU                                     |
+| `pdb.yaml`             | The disruption budget: at least two pods stay up while a node drains          |
+| `service.yaml`         | A `LoadBalancer` Service: public port 80 to the application's port 8080       |
 
 The ConfigMap, both Secrets and the Job are templates. Their `${...}` placeholders are named after Terraform outputs,
 and `make` fills them with `envsubst` at deploy time. No value reaches git, so `kubectl apply -f k8s/` does not work on
@@ -172,16 +178,23 @@ make smoke-k8s
 
 `make apply-k8s` applies the objects in an order that works on an empty cluster:
 
-1. The namespace, since every other object lives in it.
-2. The ConfigMap and both Secrets, since the pods read them at start.
-3. The grant Job, and a wait until it completes. The application creates its tables at startup, so it needs the rights
+1. metrics-server, since the autoscaler reads CPU usage from it.
+2. The namespace, since every other object of the application lives in it.
+3. The ConfigMap and both Secrets, since the pods read them at start.
+4. The grant Job, and a wait until it completes. The application creates its tables at startup, so it needs the rights
    first. `kubectl apply` does not wait for a Job, and Kubernetes has no dependency field between objects, so the wait
    lives in the Makefile.
-4. The Deployment and the Service, then a wait for the rollout.
+5. The disruption budget, the Deployment, the autoscaler and the Service, then a wait for the rollout.
 
 `make smoke-k8s` starts a throwaway `curl` pod in the namespace and calls `http://bulletins-service/api/bulletins`. A
-`200` means the Service finds the pod and the application reaches the database. To open the application in a browser,
-run `make port-forward-k8s` and go to <http://localhost:8080>.
+`200` means the Service finds the pod and the application reaches the database.
+
+To open the application in a browser, take the public address of the load balancer from the `EXTERNAL-IP` column. It
+stays `<pending>` for a few minutes after the first deploy:
+
+```bash
+kubectl -n bulletins get service bulletins-service
+```
 
 All `kubectl` calls in the Makefile pin the context to `do-lon1-bulletins-cluster`, whatever context is active. To
 deploy elsewhere, pass `KUBE_CONTEXT=<name>`.
@@ -190,15 +203,71 @@ deploy elsewhere, pass `KUBE_CONTEXT=<name>`.
 
 The numbers come from measurements on the running pod.
 
-| Setting                | Value                  | Reason                                                                            |
-| ---------------------- | ---------------------- | --------------------------------------------------------------------------------- |
-| Rolling update         | surge 1, unavailable 0 | With one replica, the old pod serves until the new one passes its readiness probe |
-| Memory request = limit | 1024Mi                 | Two pods fit on the node during a rollout, and the pod never exceeds its request  |
-| `-XX:MaxRAMPercentage` | 65                     | A 644 MiB heap leaves about 100 MiB for metaspace, thread stacks and buffers      |
-| CPU request / limit    | 300m / 800m            | The JVM start is CPU-bound: about 60 s at 800m, 110 s at 400m                     |
-| Startup probe          | 5 s × 30               | 150 s for a start that takes about 60 s                                           |
+| Setting                | Value    | Reason                                                                          |
+| ---------------------- | -------- | ------------------------------------------------------------------------------- |
+| Memory request = limit | 1024Mi   | Two pods fit on each node, and a pod never exceeds its request                  |
+| `-XX:MaxRAMPercentage` | 65       | A 644 MiB heap leaves about 100 MiB for metaspace, thread stacks and buffers    |
+| CPU request = limit    | 600m     | Two pods fit on each node next to the system pods; the JVM starts in about 75 s |
+| Startup probe          | 5 s × 30 | 150 s for a start that takes about 75 s                                         |
+| Database pool          | 5        | The database plan allows 22 connections, and four pods with 5 each take 20      |
 
 Liveness checks only the process, not the database, so a database outage does not restart the pods.
+
+## Scaling and zero-downtime releases
+
+| Mechanism             | Setting                | What it does                                                   |
+| --------------------- | ---------------------- | -------------------------------------------------------------- |
+| Rolling update        | surge 1, unavailable 1 | Replaces one pod at a time; the others keep serving            |
+| `preStop` hook        | 6 s sleep              | The old pod serves until every node stops sending it requests  |
+| Disruption budget     | `minAvailable: 2`      | A node drain evicts a pod only while two others stay available |
+| Horizontal autoscaler | 3 to 4 pods, 75% CPU   | Adds a pod under load, removes it after five quiet minutes     |
+
+How the numbers depend on each other:
+
+- **Four pods is the ceiling.** Both the memory of the two nodes and the database connections end there. More pods need
+  bigger nodes and a bigger database plan.
+- **Three pods is the floor because of the budget.** With two pods and `minAvailable: 2` no pod could be evicted, and
+  the weekly node upgrade would hang.
+- **`maxUnavailable` is 1 because a fifth pod does not fit.** With four pods running, the surge pod stays `Pending`.
+  With 0 the rollout would wait for it forever.
+- **The Deployment has no `replicas` field.** The autoscaler owns the count. A number in the manifest would reset it on
+  every deploy.
+
+### Releasing a new version
+
+Put the new image tag into `k8s/deployment.yaml` and deploy. The target returns once every pod runs the new version, in
+about five minutes with four pods:
+
+```bash
+make diff-k8s
+make apply-k8s
+```
+
+Check a rollout, or undo it:
+
+```bash
+kubectl -n bulletins rollout status deployment/bulletins-app
+kubectl -n bulletins rollout undo deployment/bulletins-app
+```
+
+If `make apply-k8s` stops with a timeout, the rollout itself goes on in the cluster. `rollout status` shows how it ends.
+
+### What was tested
+
+A loop sent requests to the public address, one after another, during whole releases with four pods:
+
+| Release                       | `200` | 5xx | No response |
+| ----------------------------- | ----- | --- | ----------- |
+| Old pods without `preStop`    | 2390  | 0   | 4           |
+| Old pods with a 6 s `preStop` | 2181  | 0   | 0           |
+
+Without the hook each stopped pod lost one request: it closed its port before every node had heard that it was gone.
+
+- **Traffic is even.** Of 400 requests, sent 8 at a time, the four pods served 87, 113, 104 and 96.
+- **The autoscaler works both ways.** At 97% CPU it asked for a fourth pod, which was ready 75 seconds later. After five
+  quiet minutes it went back to three.
+- **Under load nothing fails, but some answers are slow.** With 50 parallel clients for three minutes, four pods served
+  24,677 requests, 137 per second, with no failures. The median was 124 ms and the 95th percentile 2 s.
 
 ## Things to know
 
@@ -206,6 +275,11 @@ Liveness checks only the process, not the database, so a database outage does no
   Access to the state bucket is access to all of them.
 - **`make destroy-terraform` stops on a non-empty bucket.** That is deliberate. Deletes through the API are immediate,
   so empty or delete the bucket by hand in the control panel, where deletion can still be cancelled for two weeks.
+- **Terraform does not know about the load balancer.** The cluster creates it for the Service. Run
+  `kubectl -n bulletins delete service bulletins-service` before `make destroy-terraform`, or it may stay behind and
+  keep costing money.
+- **The public address belongs to the load balancer.** A recreated Service gets a new one. The application answers over
+  plain HTTP.
 - **Destroying the database also destroys its backups.**
 - **The application's database user gets its rights from a Job.** DigitalOcean gives a new user no rights on the
   `public` schema, and its API cannot grant them. `make apply-k8s` deletes the grant Job and runs it again on every

@@ -4,10 +4,11 @@ metadata:
   name: bulletins-config
   namespace: bulletins
 data:
-  # TODO: rework data to obtain them from terraform outputs
   SPRING_PROFILES_ACTIVE: "prod"
   SPRING_DATASOURCE_URL: "jdbc:postgresql://${database_host}:${database_port}/${app_database_name}?sslmode=require"
   SPRING_DATASOURCE_USERNAME: "${app_database_user}"
+  SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
   STORAGE_S3_BUCKET: "${app_spaces_bucket}"
   STORAGE_S3_REGION: "${app_spaces_region}"
   STORAGE_S3_ENDPOINT: "https://${app_spaces_endpoint}"
+
