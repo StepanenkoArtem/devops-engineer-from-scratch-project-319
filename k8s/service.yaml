@@ -4,6 +4,7 @@ metadata:
   name: bulletins-service
   namespace: bulletins
 spec:
+  type: LoadBalancer
   selector:
     app: bulletins-app
   ports:
