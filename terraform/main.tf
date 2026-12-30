@@ -20,7 +20,7 @@ resource "digitalocean_kubernetes_cluster" "bulletins" {
   node_pool {
     name       = "${local.project}-pool"
     size       = "s-2vcpu-4gb"
-    node_count = 1
+    node_count = 2
   }
 }
 
