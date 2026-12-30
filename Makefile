@@ -23,6 +23,8 @@ GRANT_JOB := grant-job
 APP_DEPLOYMENT := bulletins-app
 APP_SERVICE := bulletins-service
 CURL_IMAGE ?= curlimages/curl:8.10.1
+METRICS_SERVER_VERSION ?= v0.9.2
+METRICS_SERVER_URL := https://github.com/kubernetes-sigs/metrics-server/releases/download/$(METRICS_SERVER_VERSION)/components.yaml
 render = set -euo pipefail; \
 	$(foreach o,$(2),$(o)="$$($(TF) output -raw $(o))"; export $(o);) \
 	envsubst < $(K8S_DIR)/$(1)
@@ -56,8 +58,13 @@ destroy-terraform: ## Destroy the infrastructure after a typed confirmation; a n
 
 ##@ Kubernetes
 
+.PHONY: apply-metrics-server
+apply-metrics-server: ## Install the pinned metrics-server, which feeds the autoscaler and kubectl top
+	$(KUBECTL) apply -f $(METRICS_SERVER_URL)
+	$(KUBECTL) -n kube-system rollout status deployment/metrics-server --timeout=120s
+
 .PHONY: apply-k8s
-apply-k8s: ## Apply the manifests in dependency order, fill templates from terraform output, wait for the rollout
+apply-k8s: apply-metrics-server ## Apply the manifests in dependency order, fill templates from terraform output, wait for the rollout
 	$(KUBECTL) apply -f $(K8S_DIR)/namespace.yaml
 	$(call render,configmap.yaml,$(CONFIG_OUTPUTS)) | $(KUBECTL) apply -f -
 	$(call render,secret.yaml,$(APP_SECRET_OUTPUTS)) | $(KUBECTL) apply -f -
@@ -67,6 +74,7 @@ apply-k8s: ## Apply the manifests in dependency order, fill templates from terra
 	$(KUBECTL) -n $(K8S_NAMESPACE) wait --for=condition=complete --timeout=180s job/$(GRANT_JOB)
 	$(KUBECTL) apply -f $(K8S_DIR)/pdb.yaml
 	$(KUBECTL) apply -f $(K8S_DIR)/deployment.yaml
+	$(KUBECTL) apply -f $(K8S_DIR)/hpa.yaml
 	$(KUBECTL) apply -f $(K8S_DIR)/service.yaml
 	$(KUBECTL) -n $(K8S_NAMESPACE) rollout status deployment/$(APP_DEPLOYMENT) --timeout=600s
 
@@ -77,11 +85,11 @@ diff-k8s: ## Show what apply-k8s would change, with Secret values masked
 	$(call render,secret.yaml,$(APP_SECRET_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
 	$(call render,db-admin-secret.yaml,$(ADMIN_SECRET_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
 	$(call render,grant-job.yaml,$(JOB_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
-	$(KUBECTL) diff -f $(K8S_DIR)/pdb.yaml -f $(K8S_DIR)/deployment.yaml -f $(K8S_DIR)/service.yaml || [ $$? -eq 1 ]
+	$(KUBECTL) diff -f $(K8S_DIR)/pdb.yaml -f $(K8S_DIR)/deployment.yaml -f $(K8S_DIR)/hpa.yaml -f $(K8S_DIR)/service.yaml || [ $$? -eq 1 ]
 
 .PHONY: status-k8s
-status-k8s: ## Show the app's Deployment, disruption budget, pods, grant Job and Service endpoints
-	$(KUBECTL) -n $(K8S_NAMESPACE) get deployments,poddisruptionbudgets,pods,jobs,services,endpointslices -o wide
+status-k8s: ## Show the app's Deployment, autoscaler, disruption budget, pods, grant Job and Service endpoints
+	$(KUBECTL) -n $(K8S_NAMESPACE) get deployments,horizontalpodautoscalers,poddisruptionbudgets,pods,jobs,services,endpointslices -o wide
 
 .PHONY: smoke-k8s
 smoke-k8s: ## Call the app through its Service from a throwaway pod inside the cluster
