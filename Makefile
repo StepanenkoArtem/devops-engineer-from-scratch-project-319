@@ -65,9 +65,10 @@ apply-k8s: ## Apply the manifests in dependency order, fill templates from terra
 	$(KUBECTL) -n $(K8S_NAMESPACE) delete job $(GRANT_JOB) --ignore-not-found
 	$(call render,grant-job.yaml,$(JOB_OUTPUTS)) | $(KUBECTL) apply -f -
 	$(KUBECTL) -n $(K8S_NAMESPACE) wait --for=condition=complete --timeout=180s job/$(GRANT_JOB)
+	$(KUBECTL) apply -f $(K8S_DIR)/pdb.yaml
 	$(KUBECTL) apply -f $(K8S_DIR)/deployment.yaml
 	$(KUBECTL) apply -f $(K8S_DIR)/service.yaml
-	$(KUBECTL) -n $(K8S_NAMESPACE) rollout status deployment/$(APP_DEPLOYMENT) --timeout=300s
+	$(KUBECTL) -n $(K8S_NAMESPACE) rollout status deployment/$(APP_DEPLOYMENT) --timeout=600s
 
 .PHONY: diff-k8s
 diff-k8s: ## Show what apply-k8s would change, with Secret values masked
@@ -76,11 +77,11 @@ diff-k8s: ## Show what apply-k8s would change, with Secret values masked
 	$(call render,secret.yaml,$(APP_SECRET_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
 	$(call render,db-admin-secret.yaml,$(ADMIN_SECRET_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
 	$(call render,grant-job.yaml,$(JOB_OUTPUTS)) | $(KUBECTL) diff -f - || [ $$? -eq 1 ]
-	$(KUBECTL) diff -f $(K8S_DIR)/deployment.yaml -f $(K8S_DIR)/service.yaml || [ $$? -eq 1 ]
+	$(KUBECTL) diff -f $(K8S_DIR)/pdb.yaml -f $(K8S_DIR)/deployment.yaml -f $(K8S_DIR)/service.yaml || [ $$? -eq 1 ]
 
 .PHONY: status-k8s
-status-k8s: ## Show the app's Deployment, pods, grant Job and Service endpoints
-	$(KUBECTL) -n $(K8S_NAMESPACE) get deployments,pods,jobs,services,endpointslices
+status-k8s: ## Show the app's Deployment, disruption budget, pods, grant Job and Service endpoints
+	$(KUBECTL) -n $(K8S_NAMESPACE) get deployments,poddisruptionbudgets,pods,jobs,services,endpointslices -o wide
 
 .PHONY: smoke-k8s
 smoke-k8s: ## Call the app through its Service from a throwaway pod inside the cluster
