@@ -9,7 +9,7 @@ steps replace the manifests with a Helm chart and move secret delivery into the 
 **Live application:** <http://129.212.203.72>
 
 **Live dashboard:**
-[Grafana, no login needed](https://indigofennec3390.grafana.net/public-dashboards/8c5e1eb60a374c33a644fee19a1c53c3)
+[Grafana, no login needed](https://indigofennec3390.grafana.net/public-dashboards/f2453efa60fb46bf8a6b80a6db8c6742)
 
 The application lives in a separate repository,
 [project-devops-deploy](https://github.com/StepanenkoArtem/project-devops-deploy).
@@ -341,7 +341,7 @@ Grafana Cloud does not import a dashboard over an existing one. Deleting the old
 the public link, so share the dashboard again and replace the link in this README. For a small change, edit the panel in
 Grafana and make the same edit in the file: the link survives.
 
-The [dashboard](https://indigofennec3390.grafana.net/public-dashboards/8c5e1eb60a374c33a644fee19a1c53c3) is open to
+The [dashboard](https://indigofennec3390.grafana.net/public-dashboards/f2453efa60fb46bf8a6b80a6db8c6742) is open to
 anyone with the link. It shows latency, requests by status, CPU and memory of the application's pods and of the nodes,
 the number of pods and restarts, all on one time axis.
 
