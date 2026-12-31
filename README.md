@@ -337,7 +337,9 @@ These files are imported into Grafana by hand. Edits made in Grafana do not come
 | `monitoring/alerts.yaml`               | Alert rules → Import to Grafana-managed rules, into a new folder |
 | `monitoring/telegram.tmpl`             | Notification configuration → Templates                           |
 
-To update the dashboard, import the file over the old one. Deleting it first breaks its public link.
+Grafana Cloud does not import a dashboard over an existing one. Deleting the old one and importing the file again breaks
+the public link, so share the dashboard again and replace the link in this README. For a small change, edit the panel in
+Grafana and make the same edit in the file: the link survives.
 
 The [dashboard](https://indigofennec3390.grafana.net/public-dashboards/8c5e1eb60a374c33a644fee19a1c53c3) is open to
 anyone with the link. It shows latency, requests by status, CPU and memory of the application's pods and of the nodes,
