@@ -1,0 +1,14 @@
+{{ define "bulletins.telegram" -}}
+{{ range .Alerts.Firing -}}
+{{ if eq .Labels.severity "warning" }}⚠️{{ else }}🚨{{ end }} <b>{{ .Labels.alertname }}</b>
+{{ .Annotations.summary }}
+<a href="{{ .SilenceURL }}">Silence</a>
+
+{{ end -}}
+{{ range .Alerts.Resolved -}}
+✅ <b>{{ .Labels.alertname }}</b> is over{{ with .Labels.pod }} for {{ . }}{{ end }}
+Lasted {{ (.EndsAt.Sub .StartsAt).Round 1000000000 }}
+
+{{ end -}}
+📊 <a href="{{ reReplaceAll "/$" "" .ExternalURL }}/d/bulletins-overview">Dashboard</a>
+{{- end }}
