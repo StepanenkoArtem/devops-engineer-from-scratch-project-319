@@ -16,6 +16,10 @@ spec:
       app: bulletins-app
   template:
     metadata:
+      annotations:
+        k8s.grafana.com/scrape: "true"
+        k8s.grafana.com/metrics.path: "/actuator/prometheus"
+        k8s.grafana.com/metrics.portName: management
       labels:
         app: bulletins-app
     spec:
@@ -37,8 +41,8 @@ spec:
               value: "-XX:MaxRAMPercentage=65"
           resources:
             requests:
-              memory: "1024Mi"
-              cpu: "600m"
+              memory: "768Mi"
+              cpu: "400m"
             limits:
               memory: "1024Mi"
               cpu: "600m"

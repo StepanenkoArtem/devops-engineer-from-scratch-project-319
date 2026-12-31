@@ -82,6 +82,12 @@ output "doppler_config_id" {
   value       = doppler_environment.bulletins.id
 }
 
+output "grafana_cloud_token" {
+  description = "Token the monitoring agent sends metrics and logs with. It is write-only and sits in the state in plain text."
+  value       = doppler_secret.grafana_cloud_token.value
+  sensitive   = true
+}
+
 locals {
   db_host = digitalocean_database_cluster.bulletins.private_host
   db_port = digitalocean_database_cluster.bulletins.port

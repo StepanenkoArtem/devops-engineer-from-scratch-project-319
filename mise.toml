@@ -4,6 +4,7 @@ tflint = "0.53.0"
 doctl = "2.1.0"
 kubectl = "1.37"
 helm = "3.16.4"
+kubeconform = "0.8.0"
 
 [env]
 _.file = ".env"

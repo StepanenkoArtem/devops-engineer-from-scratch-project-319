@@ -25,7 +25,13 @@ variable "spaces_access_id" {
 
 variable "doppler_token" {
   type        = string
-  description = "Doppler personal token the provider uses to manage the project, its environments and secrets."
+  description = "Doppler personal token the provider uses to manage the projects, their environments and secrets."
   sensitive   = true
   ephemeral   = true
+}
+
+variable "grafana_cloud_token" {
+  type        = string
+  description = "Grafana Cloud access policy token the monitoring agent sends data with. Its only scopes are metrics:write and logs:write."
+  sensitive   = true
 }
