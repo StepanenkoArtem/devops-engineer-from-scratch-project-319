@@ -26,6 +26,12 @@ APP_SERVICE := bulletins-service
 CURL_IMAGE ?= curlimages/curl:8.10.1
 METRICS_SERVER_VERSION ?= v0.9.2
 METRICS_SERVER_URL := https://github.com/kubernetes-sigs/metrics-server/releases/download/$(METRICS_SERVER_VERSION)/components.yaml
+MONITORING_NAMESPACE := monitoring
+MONITORING_RELEASE := monitoring
+MONITORING_VALUES := monitoring/values.yaml
+MONITORING_CHART_VERSION ?= 4.6.4
+MONITORING_CHART := k8s-monitoring --repo https://grafana.github.io/helm-charts --version $(MONITORING_CHART_VERSION)
+MONITORING_SECRET_OUTPUTS := grafana_cloud_token
 render = set -euo pipefail; \
 	$(foreach o,$(2),$(o)="$$($(TF) output -raw $(o))"; export $(o);) \
 	envsubst < $(K8S_DIR)/$(1)
@@ -100,6 +106,28 @@ smoke-k8s: ## Call the app through its Service from a throwaway pod inside the c
 .PHONY: port-forward-k8s
 port-forward-k8s: ## Forward localhost:8080 to the app's Service; stop with Ctrl+C
 	$(KUBECTL) -n $(K8S_NAMESPACE) port-forward service/$(APP_SERVICE) 8080:80
+
+##@ Monitoring
+
+.PHONY: template-monitoring
+template-monitoring: ## Print the manifests the monitoring chart renders, without touching the cluster
+	helm template $(MONITORING_RELEASE) $(MONITORING_CHART) -n $(MONITORING_NAMESPACE) -f $(MONITORING_VALUES)
+
+.PHONY: apply-monitoring
+apply-monitoring: ## Install or upgrade the agents that send metrics and pod logs to Grafana Cloud
+	$(KUBECTL) apply -f $(K8S_DIR)/monitoring-namespace.yaml
+	$(call render,monitoring-secret.yaml,$(MONITORING_SECRET_OUTPUTS)) | $(KUBECTL) apply -f -
+	helm --kube-context $(KUBE_CONTEXT) upgrade --install $(MONITORING_RELEASE) $(MONITORING_CHART) \
+		-n $(MONITORING_NAMESPACE) -f $(MONITORING_VALUES) --wait --timeout 5m
+	$(KUBECTL) -n $(MONITORING_NAMESPACE) wait --for=create daemonset/$(MONITORING_RELEASE)-alloy-logs \
+		deployment/$(MONITORING_RELEASE)-alloy-metrics --timeout=120s
+	$(KUBECTL) -n $(MONITORING_NAMESPACE) rollout status daemonset/$(MONITORING_RELEASE)-alloy-logs --timeout=180s
+	$(KUBECTL) -n $(MONITORING_NAMESPACE) rollout status deployment/$(MONITORING_RELEASE)-alloy-metrics --timeout=180s
+
+.PHONY: status-monitoring
+status-monitoring: ## Show the Helm release and the pods of the monitoring agents
+	helm --kube-context $(KUBE_CONTEXT) -n $(MONITORING_NAMESPACE) list
+	$(KUBECTL) -n $(MONITORING_NAMESPACE) get daemonsets,deployments,pods -o wide
 
 ##@ Inspection
 
